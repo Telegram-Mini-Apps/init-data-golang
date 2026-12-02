@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 )
@@ -34,7 +35,7 @@ func Parse(initData string) (*InitData, error) {
 		// Derive real value. We know that there can not be any arrays and value
 		// can be the only one.
 		if err := decodeValue(k, v[0], target); err != nil {
-			return nil, fmt.Errorf("unmarshal init data: %w: %w", err, ErrUnexpectedFormat)
+			return nil, fmt.Errorf("unmarshal init data: property %q: %w: %w", k, err, ErrUnexpectedFormat)
 		}
 	}
 	return &d, nil
@@ -102,7 +103,9 @@ func decodeValue(name, value string, target any) error {
 	case *ChatType:
 		*t = ChatType(value)
 	default:
-		return fmt.Errorf("property %q: cannot use string value as %T", name, target)
+		// Report the same error encoding/json returns for a string value
+		// which can not be stored in the target type.
+		return &json.UnmarshalTypeError{Value: "string", Type: reflect.TypeOf(target).Elem()}
 	}
 	return nil
 }

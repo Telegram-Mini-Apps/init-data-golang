@@ -1,8 +1,10 @@
 package initdata
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -48,5 +50,40 @@ func TestParse(t *testing.T) {
 		} else if !reflect.DeepEqual(data, test.expectedRes) {
 			t.Errorf("expected result to be %+v. \nReceived %+v", test.expectedRes, data)
 		}
+	}
+}
+
+func TestParseErrorNamesProperty(t *testing.T) {
+	for _, test := range []struct {
+		initData string
+		property string
+	}{
+		{"auth_date=abc", `"auth_date"`},
+		{"auth_date=1e3", `"auth_date"`},
+		{"chat_instance=abc", `"chat_instance"`},
+		{"AUTH_DATE=abc", `"AUTH_DATE"`},
+		{"user=not%20json", `"user"`},
+		{"user=1", `"user"`},
+		{"hash=123", `"hash"`},
+	} {
+		_, err := Parse(test.initData)
+		if !errors.Is(err, ErrUnexpectedFormat) {
+			t.Errorf("Parse(%q) error = %v, want %v", test.initData, err, ErrUnexpectedFormat)
+			continue
+		}
+		if !strings.Contains(err.Error(), "property "+test.property) {
+			t.Errorf("Parse(%q) error = %q, want it to name property %s", test.initData, err, test.property)
+		}
+	}
+
+	// A string which can not be stored in a numeric property is reported the
+	// same way encoding/json reports it.
+	_, err := Parse("auth_date=abc")
+	var typeErr *json.UnmarshalTypeError
+	if !errors.As(err, &typeErr) {
+		t.Fatalf("Parse error = %v, want *json.UnmarshalTypeError", err)
+	}
+	if typeErr.Value != "string" || typeErr.Type != reflect.TypeOf(0) {
+		t.Errorf("Parse error = %+v, want string into int", typeErr)
 	}
 }
